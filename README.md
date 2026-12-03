@@ -2,51 +2,106 @@
   <img src="docs/icon.png" width="128" alt="MacStats icon">
 </p>
 
-# MacStats
+<h1 align="center">MacStats</h1>
 
-A free, native macOS menu bar system monitor — CPU, memory, fans, temperatures, network, disk, GPU, battery and Bluetooth, with live graphs. Think Usage Pro or iStat Menus, but free and open.
+<p align="center">
+  A free, native macOS system monitor for the menu bar, with a dashboard and desktop widgets.<br>
+  CPU · memory · GPU · temperatures · fans · network · disk · battery · Bluetooth
+</p>
 
-- **macOS 14+ · Apple Silicon · Swift + SwiftUI/AppKit · no dependencies**
+<p align="center">
+  <b>macOS 14+ · Apple Silicon · Swift, SwiftUI, Swift Charts, WidgetKit · no dependencies</b>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/widgets.png" width="860" alt="MacStats desktop widgets">
+</p>
+
+Think iStat Menus or Usage Pro, but free and open source. Everything is read directly from the system: no helper tools, no background daemons, no network access.
 
 ## Features
 
-**Menu bar** — one fixed-width item per stat, each one optional:
+### Menu bar
+
+One fixed-width item per stat, so the menu bar never shifts as values change. Turn each one on or off:
 
 | Item | Shows |
 |---|---|
 | CPU | total usage % |
-| Memory | % and/or used/available GB (configurable) |
+| Memory | % and/or used/available GB |
 | Fan | fastest fan rpm |
 | Temperature | CPU die °C |
-| Network | ↓/↑ throughput, stacked two-line |
+| Network | ↓/↑ throughput, stacked on two lines |
 | Disk | free space |
 | GPU | utilization % |
-| Battery | % with a dynamic icon: ⚡ charging, 🔌 on AC, battery level otherwise |
+| Battery | % with a dynamic icon: charging, on AC, or battery level |
 | Bluetooth | connected device count |
-| Time awake | time since last sleep |
+| Time awake | time since boot spent awake |
 
-**Popover** (click any item) — reorderable, selectable sections with live Swift Charts graphs:
+Click any item to open the popover. Right-click for a quick menu (Dashboard, Activity Monitor, Settings, Quit).
 
-- **CPU** — usage history, user/system split, load average, per-core bars (P/E clusters color-coded, hover a core for its exact %)
-- **Memory** — usage history, pressure, app/wired/compressed composition bar (hover a segment for its share), swap; hover the section for free/cached/swap details
-- **Fans** — fan rpm per fan (read from the SMC)
-- **Temperatures** — CPU temperature history, CPU/GPU die temps (read from the SMC)
-- **Network** — down/up history with the active interface
-- **Disk** — usage bar, free space, live read/write throughput
-- **GPU** — utilization history
-- **Battery** — discharge graph over a 1/12/24 h window, time remaining, health, cycle count
-- **Bluetooth** — paired devices with battery levels (AirPods show L/R/case separately)
+### Popover
 
-**Settings** (gear in the popover) — tabbed window with a *live preview* of every widget:
+<p align="center">
+  <img src="docs/screenshots/popover-light.png" width="300" alt="Popover, light mode">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/popover-dark.png" width="300" alt="Popover, dark mode">
+</p>
 
-- choose and preview the menu bar items
-- choose and reorder the popover sections
-- memory display options, refresh interval (1/2/5 s), graph history (5/10/30 min), battery graph window
-- launch at login
+Cards styled like Control Center and System Settings. Each card has a colored icon, a headline value, a live graph and a grid of details. Hover any graph to see the exact value and time at the cursor. Click a card's header to collapse it. Cards for hardware your Mac doesn't have (fans, battery…) hide themselves.
+
+- **CPU**: total and system history; user, system and load average; per-core bars grouped into efficiency and performance clusters; top processes
+- **Memory**: usage history tinted by memory pressure; app, wired and compressed composition bar; cached files; swap; top memory consumers
+- **Fans**: rpm per fan against its min/max range, rpm history
+- **Temperatures**: CPU and GPU die history on a scale fitted to the data, hottest CPU sensor, battery temperature
+- **Network**: download above the axis and upload below, auto-scaled; interface name (Wi-Fi, Ethernet); IP address; totals since launch
+- **Disk**: capacity bar; read above the axis and write below
+- **GPU**: utilization history, average and peak, GPU temperature (shows "Idle" while the GPU sensors are powered down)
+- **Battery**: 1/12/24 h charge graph that survives restarts; state (Charging / Fully charged / Not charging / On battery); power draw in watts; adapter wattage; health; cycles; runtime estimate
+- **Bluetooth**: connected devices with battery levels (AirPods show left/right/case); paired devices on demand
+
+### Dashboard
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-overview.png" width="860" alt="Dashboard overview">
+</p>
+
+A full window with a sidebar. Open it with the window button in the popover, from the right-click menu, or by clicking a widget. The Overview page shows activity rings and every card. Each stat also gets its own page with large charts, time axes and a longer process list. While the window is open, MacStats appears in the Dock and in ⌘-Tab.
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-cpu.png" width="860" alt="Dashboard CPU page">
+</p>
+
+### Desktop widgets
+
+Right-click the desktop → **Edit Widgets…** → search **MacStats**.
+
+| Widget | Sizes | Shows |
+|---|---|---|
+| **Overview** | small · medium · large | rings for CPU, memory, GPU and battery (or disk); network and temperature; the large size adds a sparkline per stat |
+| **Stat** | small · medium | one stat of your choice with a gauge and its last 10 minutes. Right-click it → *Edit "Stat"* to pick CPU, Memory, GPU, Network, Disk, Temperature or Battery |
+
+The widgets read a snapshot the app writes every few seconds, so MacStats must be running. macOS decides how often widgets redraw: about once a minute while the app is running. A widget whose data is more than 10 minutes old says so. Clicking a widget opens the Dashboard on that stat.
+
+### Settings
+
+<p align="center">
+  <img src="docs/screenshots/settings-popover.png" width="420" alt="Popover settings">
+  &nbsp;
+  <img src="docs/screenshots/settings-widgets.png" width="420" alt="Widget settings">
+</p>
+
+A native Settings window with toolbar tabs (⌘, or the gear in the popover):
+
+- **General**: launch at login, refresh interval (1/2/5 s), graph history (5/10/30/60 min), battery graph window
+- **Menu Bar**: choose the items, with a live preview of each; memory display options
+- **Popover**: drag to reorder sections, toggle each one, show or hide top processes
+- **Widgets**: live widget previews and how to add them
+- **About**
 
 ## Install
 
-There are no prebuilt binaries yet — building it yourself takes a minute and only needs Xcode:
+There are no prebuilt binaries yet. Building takes a minute and only needs Xcode:
 
 ```sh
 git clone https://github.com/fschifone/MacStats.git
@@ -58,48 +113,67 @@ open /Applications/MacStats.app
 
 On first launch:
 
-- macOS asks for **Bluetooth** permission — allow it to see device battery levels (everything else works if you deny).
-- The app lives in the **menu bar only** (no Dock icon). Click any of its menu bar items to open the stats popover, and use the gear icon in the popover for Settings.
-- Turn on **Launch at login** in Settings → General if you want it always running.
+- macOS asks for **Bluetooth** permission. Allow it to see device battery levels; everything else works if you deny.
+- The app lives in the **menu bar only**, with no Dock icon. Click any of its items to open the popover.
+- To add **desktop widgets**, right-click the desktop → *Edit Widgets…* and search for MacStats. Run the app from `/Applications` at least once first.
+- Turn on **Launch at login** in Settings → General to keep it always running.
 
-If you ever run a copy downloaded from the internet instead of building it, macOS Gatekeeper will block the unsigned app — right-click → Open once, or clear the quarantine flag with `xattr -dr com.apple.quarantine /Applications/MacStats.app`.
+If you run a copy downloaded from the internet instead of building it, Gatekeeper will block the unsigned app. Right-click → Open once, or run `xattr -dr com.apple.quarantine /Applications/MacStats.app`.
+
+### Signing (needed to choose what the Stat widget shows)
+
+Builds are **ad-hoc signed** by default, so you don't need an Apple account. Everything works, with one exception: without a Team ID, macOS can't pass your choice to the **Stat** widget, so it always shows CPU. To fix that, create `Config/Signing.local.xcconfig` (it's git-ignored):
+
+```
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = <your team id>
+```
+
+A free Apple ID's personal team works (add it in Xcode → Settings → Accounts). Then rebuild and reinstall.
 
 ## Building
 
-Requires Xcode 15+. The project file is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `project.yml`, but a generated `MacStats.xcodeproj` is committed, so either works:
+Requires Xcode 15+. The project file is generated with [XcodeGen](https://github.com/yonaskolb/XcodeGen) from `project.yml`. A generated `MacStats.xcodeproj` is committed, so either works:
 
 ```sh
 # straight build
 xcodebuild -project MacStats.xcodeproj -scheme MacStats -configuration Release build
 
-# or regenerate the project first after changing project.yml
+# or regenerate the project after changing project.yml
 xcodegen generate
 ```
 
-Then copy `MacStats.app` from the build products to `/Applications`.
+Code layout:
 
-> **Note:** the app is not sandboxed — reading fan speeds and temperatures requires direct access to the SMC (`AppleSMC` IOKit user client), which the App Store sandbox forbids. That's the price of free fan readings. It's also why this app can't ship on the App Store.
+| Folder | Contents |
+|---|---|
+| `MacStats/Sampling/` | one small sampler per stat, plus `StatsStore` (history, persistence, widget export) |
+| `MacStats/UI/` | popover cards, Dashboard, Settings |
+| `MacStats/Shared/` | formatting, theme, charts and the widget snapshot model, compiled into both the app and the widget extension |
+| `MacStatsWidgets/` | the WidgetKit extension |
 
-On first launch macOS asks for **Bluetooth** permission (used to show device battery levels). Everything else needs no special permissions.
+**Screenshots.** The images in this README are rendered by the app itself. Run it with `MACSTATS_SNAPSHOT_DIR=/some/folder` to write the popover, the Dashboard pages, the Settings panes and every widget, in light and dark, as PNG files.
+
+> **Sandboxing.** The app isn't sandboxed: reading fan speeds and temperatures requires direct access to the SMC (the `AppleSMC` IOKit user client), which the App Store sandbox forbids. That's also why MacStats can't ship on the App Store. The widget extension *is* sandboxed, as WidgetKit requires. It reads the snapshot through a read-only file exception for `~/Library/Application Support/MacStats/`, so locally signed builds work without a provisioned App Group.
 
 ## How it reads the stats
 
-All sampling is in `MacStats/Sampling/`, one small sampler per domain, no private frameworks beyond the well-trodden SMC/IOKit paths every monitor app uses:
-
 | Stat | Source |
 |---|---|
-| CPU | `host_processor_info` tick deltas, P/E core counts via `sysctl hw.perflevel*` |
-| Memory | `host_statistics64`, pressure via `kern.memorystatus_vm_pressure_level`, swap via `vm.swapusage` |
-| Fans & temps | `AppleSMC` user client — keys enumerated at startup (`F*Ac`, `Tp*`, `Tg*`), cluster averages |
-| Network | `getifaddrs` byte-counter deltas |
-| Disk | `URLResourceValues` for capacity, `IOBlockStorageDriver` statistics for throughput |
+| CPU | `host_processor_info` tick deltas; efficiency/performance cores from the device tree's `cluster-type` |
+| Memory | `host_statistics64` (app memory = anonymous − purgeable, like Activity Monitor); pressure via `kern.memorystatus_vm_pressure_level`; swap via `vm.swapusage` |
+| CPU temperature | IOHID "PMU tdie" die sensors (average and hottest), falling back to the average of the SMC `Tp*` keys |
+| GPU temperature, fans | `AppleSMC` user client: `Tg*`, `F*Ac` / `F*Mn` / `F*Mx` |
 | GPU | `IOAccelerator` → `PerformanceStatistics` → `Device Utilization %` |
-| Battery | `IOPSCopyPowerSourcesInfo` + `AppleSmartBattery` registry (health, cycles) |
-| Bluetooth | `IOBluetoothDevice` paired list; battery via GATT Battery Service (0x180F), the HID registry, and the system profiler cache |
+| Network | `getifaddrs` byte counters over the physical `en*` interfaces only (VPN tunnels would double-count); default route and interface names from SystemConfiguration |
+| Disk | `URLResourceValues` for capacity (the "available" figure Finder shows); `IOBlockStorageDriver` statistics for throughput |
+| Battery | `IOPSCopyPowerSourcesInfo` + the `AppleSmartBattery` registry (health, cycles, voltage × amperage, temperature); adapter via `IOPSCopyExternalPowerAdapterDetails` |
+| Processes | `proc_listallpids` + `proc_pid_rusage` (CPU-time deltas, physical footprint), sampled only while a process list is visible |
+| Bluetooth | `IOBluetoothDevice` paired list; battery via the GATT Battery Service (0x180F), the HID registry and the system profiler cache |
 | Uptime | `kern.boottime` + `ProcessInfo.systemUptime` |
 
-Temperature keys on Apple Silicon are model-specific and undocumented; MacStats enumerates all SMC keys once and averages the plausible CPU (`Tp*`) and GPU (`Tg*`) sensors, which tracks Activity-Monitor-style readings closely on M-series machines.
+**Accuracy.** Values were cross-checked against macOS's own tools on an M4 Pro: CPU (`top`), memory (`vm_stat`), memory pressure (`sysctl`), battery (`pmset`), network (`netstat`), disk (`diskutil`), GPU usage (`ioreg`) and CPU temperature (the IOHID die sensors). Temperature keys on Apple Silicon are model-specific and undocumented. On recent chips the SMC `Tp*` keys mix per-core hotspot readings with keys that aren't temperatures at all, and averaging them overstated CPU temperature by 15–25 °C. MacStats therefore reads the die sensors directly, which matched within 1 °C.
 
 ## License
 
-MIT — do whatever you like with it.
+MIT. Do whatever you like with it.

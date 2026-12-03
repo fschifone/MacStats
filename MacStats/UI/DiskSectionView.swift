@@ -2,42 +2,47 @@ import SwiftUI
 
 struct DiskSectionView: View {
     @ObservedObject var store: StatsStore
+    @ObservedObject private var settings = AppSettings.shared
+    @Environment(\.cardLayout) private var layout
 
     private var disk: DiskSnapshot? { store.latestDisk }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle("Disk")
-                Spacer()
-                Text(disk.map { "\(ByteFormat.diskGigabytes($0.freeBytes)) free" } ?? "--")
-                    .font(.system(size: 13, weight: .bold))
-                    .monospacedDigit()
-            }
-
+        MetricCard(metric: .disk,
+                   value: disk.map { ByteFormat.diskSize($0.freeBytes) } ?? "--",
+                   subtitle: disk.map { "free of \(ByteFormat.diskSize($0.totalBytes)) · \($0.volumeName)" },
+                   collapseKey: PopoverSection.disk.rawValue) {
             if let disk {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.primary.opacity(0.08))
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Color.purple)
-                            .frame(width: geo.size.width * disk.usedFraction)
+                VStack(alignment: .leading, spacing: 4) {
+                    CapsuleBar(value: disk.usedFraction, tint: loadColor(disk.usedFraction, base: Metric.disk.tint),
+                               height: layout == .expanded ? 10 : 7)
+                        .help("\(ByteFormat.diskSize(disk.usedBytes)) used of \(ByteFormat.diskSize(disk.totalBytes))")
+                    HStack {
+                        Text("\(ByteFormat.diskSize(disk.usedBytes)) used")
+                        Spacer()
+                        Text("\(NumberFormat.percent(disk.usedFraction)) full")
                     }
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
                 }
-                .frame(height: 6)
-                .help("\(ByteFormat.diskGigabytes(disk.usedBytes)) used of \(ByteFormat.diskGigabytes(disk.totalBytes))")
 
-                HStack {
-                    Text("\(disk.volumeName) · \(ByteFormat.diskGigabytes(disk.usedBytes)) of \(ByteFormat.diskGigabytes(disk.totalBytes)) used")
-                    Spacer()
-                    Text("R \(ByteFormat.rate(disk.readBytesPerSec)) · W \(ByteFormat.rate(disk.writeBytesPerSec))")
-                }
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                TimeSeriesChart(series: [
+                    ChartSeries(id: "read", label: "Read", color: SeriesColor.diskRead, points: store.diskReadHistory),
+                    ChartSeries(id: "write", label: "Write", color: SeriesColor.diskWrite, points: store.diskWriteHistory,
+                                mirrored: true),
+                ], window: settings.graphWindow, now: store.lastUpdate,
+                   scale: .auto(minimumTop: 100_000),
+                   format: ByteFormat.rate, axisFormat: ByteFormat.shortRate,
+                   showsAxes: layout.showsAxes)
+                    .frame(height: layout == .expanded ? 150 : 44)
+
+                StatGrid(items: [
+                    StatItem(label: "Read", value: ByteFormat.rate(disk.readBytesPerSec), color: SeriesColor.diskRead),
+                    StatItem(label: "Write", value: ByteFormat.rate(disk.writeBytesPerSec), color: SeriesColor.diskWrite),
+                    StatItem(label: "Capacity", value: ByteFormat.diskSize(disk.totalBytes)),
+                ], columns: 3)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
     }
 }

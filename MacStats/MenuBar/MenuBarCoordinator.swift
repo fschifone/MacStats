@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Owns one NSStatusItem per enabled stat and the shared popover.
 @MainActor
-final class MenuBarCoordinator: NSObject {
+final class MenuBarCoordinator: NSObject, NSPopoverDelegate {
     private let store: StatsStore
     private let settings = AppSettings.shared
     private let popover = NSPopover()
@@ -13,6 +13,7 @@ final class MenuBarCoordinator: NSObject {
     private var currentInterval: Double
     private var currentMemoryTemplate = ""
     private var settingsSubscription: AnyCancellable?
+    private var processSamplingActive = false
 
     init(store: StatsStore) {
         self.store = store
@@ -20,8 +21,14 @@ final class MenuBarCoordinator: NSObject {
         super.init()
 
         popover.behavior = .transient
-        popover.animates = false
-        popover.contentViewController = NSHostingController(rootView: PopoverView(store: store))
+        popover.animates = true
+        popover.delegate = self
+        let hosting = NSHostingController(rootView: PopoverView(
+            store: store,
+            openDashboard: { [weak self] in self?.openDashboard() },
+            openSettingsWindow: { [weak self] in self?.openSettingsAction() }))
+        hosting.sizingOptions = [.preferredContentSize]
+        popover.contentViewController = hosting
 
         rebuildItems()
 
@@ -91,7 +98,9 @@ final class MenuBarCoordinator: NSObject {
             }
             button.title = " --"
             button.target = self
-            button.action = #selector(togglePopover(_:))
+            button.action = #selector(statusItemClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.toolTip = "MacStats — \(stat.label)"
         }
         return item
     }
@@ -139,7 +148,56 @@ final class MenuBarCoordinator: NSObject {
         return NSAttributedString(string: "\(top)\n\(bottom)", attributes: attributes)
     }
 
-    @objc private func togglePopover(_ sender: NSStatusBarButton) {
+    @objc private func statusItemClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            showContextMenu(from: sender)
+        } else {
+            togglePopover(sender)
+        }
+    }
+
+    private func showContextMenu(from button: NSStatusBarButton) {
+        if popover.isShown { popover.performClose(nil) }
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Open Dashboard", action: #selector(openDashboardAction), keyEquivalent: "d").target = self
+        menu.addItem(withTitle: "Open Activity Monitor", action: #selector(openActivityMonitor), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettingsAction), keyEquivalent: ",").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit MacStats", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+    }
+
+    @objc private func openDashboardAction() { openDashboard() }
+
+    @objc private func openActivityMonitor() {
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
+    }
+
+    @objc private func openSettingsAction() {
+        if popover.isShown { popover.performClose(nil) }
+        SettingsWindowController.shared.show()
+    }
+
+    func openDashboard() {
+        if popover.isShown { popover.performClose(nil) }
+        DashboardWindowController.shared.show()
+    }
+
+    // MARK: - NSPopoverDelegate
+
+    func popoverWillShow(_ notification: Notification) {
+        if settings.showTopProcesses { store.beginProcessSampling() }
+        processSamplingActive = settings.showTopProcesses
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        if processSamplingActive { store.endProcessSampling() }
+        processSamplingActive = false
+    }
+
+    private func togglePopover(_ sender: NSStatusBarButton) {
         if popover.isShown {
             popover.performClose(sender)
         } else {

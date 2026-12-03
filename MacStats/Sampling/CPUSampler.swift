@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import IOKit
 
 struct CPUSnapshot {
     /// All fractions are 0...1.
@@ -8,6 +9,8 @@ struct CPUSnapshot {
     var systemUsage: Double
     var perCoreUsage: [Double]
     var loadAverage: Double
+    /// 1, 5 and 15 minute load averages.
+    var loadAverages: [Double] = []
 }
 
 /// Samples per-core CPU usage via `host_processor_info`. Usage is computed
@@ -29,9 +32,41 @@ final class CPUSampler {
     let performanceCoreCount: Int
     let efficiencyCoreCount: Int
 
+    /// Per logical CPU: true for efficiency cores, from the device tree's
+    /// `cluster-type`. Empty when unavailable (callers fall back to assuming
+    /// the efficiency cluster comes first, which holds on M1–M4).
+    let efficiencyMask: [Bool]
+
     init() {
         performanceCoreCount = Self.sysctlInt("hw.perflevel0.logicalcpu")
         efficiencyCoreCount = Self.sysctlInt("hw.perflevel1.logicalcpu")
+        efficiencyMask = Self.readClusterTypes()
+    }
+
+    func isEfficiencyCore(_ index: Int) -> Bool {
+        if index < efficiencyMask.count { return efficiencyMask[index] }
+        return index < efficiencyCoreCount
+    }
+
+    private static func readClusterTypes() -> [Bool] {
+        let cpus = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/cpus")
+        guard cpus != 0 else { return [] }
+        defer { IOObjectRelease(cpus) }
+        var iterator: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(cpus, kIODeviceTreePlane, &iterator) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(iterator) }
+        var types: [Int: Bool] = [:]
+        while case let entry = IOIteratorNext(iterator), entry != 0 {
+            defer { IOObjectRelease(entry) }
+            guard let idRef = IORegistryEntryCreateCFProperty(entry, "logical-cpu-id" as CFString, kCFAllocatorDefault, 0),
+                  let id = idRef.takeRetainedValue() as? Int,
+                  let typeRef = IORegistryEntryCreateCFProperty(entry, "cluster-type" as CFString, kCFAllocatorDefault, 0),
+                  let data = typeRef.takeRetainedValue() as? Data,
+                  let first = data.first else { continue }
+            types[id] = first == UInt8(ascii: "E")
+        }
+        guard !types.isEmpty, types.keys.max() == types.count - 1 else { return [] }
+        return (0..<types.count).map { types[$0] ?? false }
     }
 
     func sample() -> CPUSnapshot? {
@@ -83,14 +118,15 @@ final class CPUSampler {
         }
         guard totalSum > 0 else { return nil }
 
-        var load = [Double](repeating: 0, count: 1)
-        getloadavg(&load, 1)
+        var load = [Double](repeating: 0, count: 3)
+        getloadavg(&load, 3)
 
         return CPUSnapshot(totalUsage: busySum / totalSum,
                            userUsage: userSum / totalSum,
                            systemUsage: systemSum / totalSum,
                            perCoreUsage: perCore,
-                           loadAverage: load[0])
+                           loadAverage: load[0],
+                           loadAverages: load)
     }
 
     private static func sysctlInt(_ name: String) -> Int {

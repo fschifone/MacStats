@@ -49,6 +49,20 @@ enum PopoverSection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var metric: Metric {
+        switch self {
+        case .cpu: return .cpu
+        case .memory: return .memory
+        case .fans: return .fan
+        case .temperatures: return .temperature
+        case .network: return .network
+        case .disk: return .disk
+        case .gpu: return .gpu
+        case .battery: return .battery
+        case .bluetooth: return .bluetooth
+        }
+    }
+
     var label: String {
         switch self {
         case .cpu: return "CPU"
@@ -98,10 +112,20 @@ final class AppSettings: ObservableObject {
     @Published var refreshInterval: Double {
         didSet { defaults.set(refreshInterval, forKey: "refreshInterval") }
     }
-    /// Window of the usage graphs in minutes: 5, 10 or 30.
+    /// Window of the usage graphs in minutes: 5, 10, 30 or 60.
     @Published var graphHistoryMinutes: Int {
         didSet { defaults.set(graphHistoryMinutes, forKey: "graphHistoryMinutes") }
     }
+    /// Popover cards the user folded down to their header row.
+    @Published var collapsedSections: Set<String> {
+        didSet { defaults.set(Array(collapsedSections), forKey: "collapsedSections") }
+    }
+    /// Show the top processes inside the CPU and Memory popover cards.
+    @Published var showTopProcesses: Bool {
+        didSet { defaults.set(showTopProcesses, forKey: "showTopProcesses") }
+    }
+
+    var graphWindow: TimeInterval { Double(graphHistoryMinutes) * 60 }
 
     private let defaults: UserDefaults
 
@@ -112,7 +136,10 @@ final class AppSettings: ObservableObject {
             "memoryShowGB": true,
             "memoryGBMode": MemoryGBMode.used.rawValue,
             "batteryGraphHours": 1,
+            "showTopProcesses": true,
         ])
+        collapsedSections = Set(defaults.stringArray(forKey: "collapsedSections") ?? [])
+        showTopProcesses = defaults.bool(forKey: "showTopProcesses")
         memoryShowPercent = defaults.bool(forKey: "memoryShowPercent")
         memoryShowGB = defaults.bool(forKey: "memoryShowGB")
         memoryGBMode = MemoryGBMode(rawValue: defaults.string(forKey: "memoryGBMode") ?? "") ?? .used
@@ -152,6 +179,6 @@ final class AppSettings: ObservableObject {
         let interval = defaults.double(forKey: "refreshInterval")
         refreshInterval = [1.0, 2.0, 5.0].contains(interval) ? interval : 2.0
         let minutes = defaults.integer(forKey: "graphHistoryMinutes")
-        graphHistoryMinutes = [5, 10, 30].contains(minutes) ? minutes : 10
+        graphHistoryMinutes = [5, 10, 30, 60].contains(minutes) ? minutes : 10
     }
 }
