@@ -33,6 +33,11 @@ final class BluetoothSampler {
     private var lastProfilerRun: Date?
 
     func sample() -> [BluetoothDeviceInfo] {
+        // IOBluetooth blocks the calling (main) thread while the system's
+        // Bluetooth permission prompt is up. Wait until CoreBluetooth —
+        // which asks asynchronously when BLEBatteryReader starts — reports
+        // the user's answer, so a first launch never freezes the app.
+        guard CBCentralManager.authorization == .allowedAlways else { return [] }
         refreshProfilerCacheIfNeeded()
         bleReader.refreshIfNeeded()
 

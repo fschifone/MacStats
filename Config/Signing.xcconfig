@@ -1,0 +1,14 @@
+// Code signing. Ad-hoc ("-") by default so anyone can build without an
+// Apple account. Ad-hoc builds work, but macOS can't resolve the
+// configurable "Stat" widget's choice without a Team ID, so it always shows
+// CPU. To fix that, create Config/Signing.local.xcconfig (git-ignored) with:
+//
+//   CODE_SIGN_IDENTITY = Apple Development
+//   DEVELOPMENT_TEAM = <your team id>
+//
+// A free Apple ID's personal team is enough.
+CODE_SIGN_IDENTITY = -
+CODE_SIGN_STYLE = Manual
+DEVELOPMENT_TEAM =
+
+#include? "Signing.local.xcconfig"

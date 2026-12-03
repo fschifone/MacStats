@@ -22,13 +22,7 @@ enum UptimeSampler {
                               uptime: uptime)
     }
 
-    /// "3h 12m", "2d 5h", "48m".
     static func format(_ interval: TimeInterval) -> String {
-        let minutes = Int(interval) / 60
-        let hours = minutes / 60
-        let days = hours / 24
-        if days > 0 { return "\(days)d \(hours % 24)h" }
-        if hours > 0 { return "\(hours)h \(minutes % 60)m" }
-        return "\(minutes)m"
+        DurationFormat.compact(interval)
     }
 }

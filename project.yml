@@ -4,28 +4,76 @@ options:
   deploymentTarget:
     macOS: "14.0"
   createIntermediateGroups: true
+settings:
+  base:
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "2"
+    SWIFT_VERSION: "5.10"
+    ARCHS: arm64
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
 targets:
   MacStats:
     type: application
     platform: macOS
-    sources: [MacStats]
+    sources:
+      - MacStats
+      # Widget views are also compiled into the app for in-app previews.
+      - MacStatsWidgets/WidgetModels.swift
+      - MacStatsWidgets/WidgetViews.swift
+    dependencies:
+      - target: MacStatsWidgets
+        embed: true
+        codeSign: true
     info:
       path: MacStats/Info.plist
       properties:
         CFBundleDisplayName: MacStats
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         LSMinimumSystemVersion: "14.0"
+        LSApplicationCategoryType: public.app-category.utilities
         NSBluetoothAlwaysUsageDescription: MacStats shows the battery level of your connected Bluetooth devices.
         CFBundleIconFile: AppIcon
+        CFBundleURLTypes:
+          - CFBundleURLName: com.fabrizio.MacStats
+            CFBundleURLSchemes: [macstats]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.fabrizio.MacStats
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
-        CODE_SIGN_IDENTITY: "-"
-        CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: NO
         ENABLE_APP_SANDBOX: NO
-        SWIFT_VERSION: "5.10"
-        ARCHS: arm64
         GENERATE_INFOPLIST_FILE: NO
+  MacStatsWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - MacStatsWidgets
+      - MacStats/Shared
+    info:
+      path: MacStatsWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: MacStats Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: "14.0"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: MacStatsWidgets/MacStatsWidgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        # Read-only access to the snapshot the app writes in the real
+        # ~/Library/Application Support/MacStats (no App Group needed, so
+        # locally signed builds work).
+        com.apple.security.temporary-exception.files.home-relative-path.read-only:
+          - /Library/Application Support/MacStats/
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fabrizio.MacStats.Widgets
+        ENABLE_HARDENED_RUNTIME: NO
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks"

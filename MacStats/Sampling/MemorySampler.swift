@@ -19,11 +19,7 @@ struct MemorySnapshot {
     var usedFraction: Double { total > 0 ? Double(used) / Double(total) : 0 }
 
     var pressureLabel: String {
-        switch pressureLevel {
-        case 4: return "Critical"
-        case 2: return "Warning"
-        default: return "OK"
-        }
+        memoryPressureLabel(pressureLevel)
     }
 }
 
@@ -75,26 +71,5 @@ final class MemorySampler {
                               swapUsed: swap.xsu_used,
                               swapTotal: swap.xsu_total,
                               pressureLevel: Int(pressure))
-    }
-}
-
-enum ByteFormat {
-    /// Binary gigabytes with one decimal, e.g. "14.9 GB".
-    static func gigabytes(_ bytes: UInt64) -> String {
-        String(format: "%.1f GB", Double(bytes) / 1_073_741_824)
-    }
-
-    /// Decimal gigabytes (what Finder shows for disks), e.g. "412 GB".
-    static func diskGigabytes(_ bytes: UInt64) -> String {
-        String(format: "%.0f GB", Double(bytes) / 1_000_000_000)
-    }
-
-    /// Adaptive throughput, e.g. "890 KB/s" or "4.2 MB/s".
-    static func rate(_ bytesPerSec: Double) -> String {
-        switch bytesPerSec {
-        case ..<1024: return String(format: "%.0f B/s", bytesPerSec)
-        case ..<1_048_576: return String(format: "%.0f KB/s", bytesPerSec / 1024)
-        default: return String(format: "%.1f MB/s", bytesPerSec / 1_048_576)
-        }
     }
 }

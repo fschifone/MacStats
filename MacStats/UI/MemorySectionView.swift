@@ -2,159 +2,83 @@ import SwiftUI
 
 struct MemorySectionView: View {
     @ObservedObject var store: StatsStore
-
-    @State private var hoveredSegment: MemorySegment?
-    @State private var isSectionHovered = false
+    @ObservedObject private var settings = AppSettings.shared
+    @Environment(\.cardLayout) private var layout
+    @State private var hoveredSegment: String?
 
     private var memory: MemorySnapshot? { store.latestMemory }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle("Memory")
-                Spacer()
-                Text(memory.map { "\(ByteFormat.gigabytes($0.used)) / \(ByteFormat.gigabytes($0.total))" } ?? "--")
-                    .font(.system(size: 15, weight: .bold))
-                    .monospacedDigit()
-            }
-
-            HistoryChart(history: store.memoryHistory, color: .green)
-                .frame(height: 56)
+        MetricCard(metric: .memory,
+                   value: memory.map { ByteFormat.gigabytes($0.used) } ?? "--",
+                   subtitle: memory.map {
+                       "of \(ByteFormat.gigabytes($0.total)) · Pressure \(memoryPressureLabel($0.pressureLevel))"
+                   },
+                   collapseKey: PopoverSection.memory.rawValue) {
+            let pressureTint = memory.map { $0.pressureLevel >= 2 ? memoryPressureColor($0.pressureLevel) : Metric.memory.tint }
+                ?? Metric.memory.tint
+            TimeSeriesChart(series: [
+                ChartSeries(id: "used", label: "Used", color: pressureTint, points: store.memoryHistory),
+            ], window: settings.graphWindow, now: store.lastUpdate, showsAxes: layout.showsAxes)
+                .frame(height: layout.chartHeight)
 
             if let memory {
-                HStack(spacing: 8) {
-                    MemoryCompositionBar(memory: memory, hoveredSegment: $hoveredSegment)
-                        .frame(height: hoveredSegment == nil ? 6 : 8)
-                        .animation(.easeOut(duration: 0.12), value: hoveredSegment)
-                    Text("Pressure \(memory.pressureLabel)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(memory.pressureLevel >= 4 ? .red
-                                         : memory.pressureLevel >= 2 ? .orange : .secondary)
-                        .fixedSize()
-                }
-
-                if let segment = hoveredSegment {
-                    let bytes = segment.bytes(in: memory)
-                    HStack(spacing: 6) {
-                        Circle().fill(segment.color).frame(width: 6, height: 6)
-                        Text("\(segment.label) \(ByteFormat.gigabytes(bytes)) — \(Int((Double(bytes) / Double(memory.total) * 100).rounded()))% of \(ByteFormat.gigabytes(memory.total))")
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                } else {
-                    HStack {
-                        Text("App \(ByteFormat.gigabytes(memory.appMemory)) · Wired \(ByteFormat.gigabytes(memory.wired)) · Compressed \(ByteFormat.gigabytes(memory.compressed))")
-                        Spacer()
-                        Text("Swap \(ByteFormat.gigabytes(memory.swapUsed))")
-                    }
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                }
-
-                if isSectionHovered {
-                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
-                        GridRow {
-                            detail("Available", ByteFormat.gigabytes(memory.available))
-                            detail("Free", ByteFormat.gigabytes(memory.free))
-                            detail("Cached files", ByteFormat.gigabytes(memory.cachedFiles))
+                VStack(alignment: .leading, spacing: 5) {
+                    SegmentedBar(segments: segments(memory), height: layout == .expanded ? 10 : 8,
+                                 hovered: $hoveredSegment)
+                    HStack(spacing: 10) {
+                        if let id = hoveredSegment, let segment = segments(memory).first(where: { $0.id == id }) {
+                            LegendDot(color: segment.color, label: segment.label)
+                        } else {
+                            ForEach(segments(memory)) { segment in
+                                LegendDot(color: segment.color, label: segment.id.capitalized)
+                            }
                         }
-                        GridRow {
-                            detail("Swap used", ByteFormat.gigabytes(memory.swapUsed))
-                            detail("Swap total", ByteFormat.gigabytes(memory.swapTotal))
-                            detail("Pressure", memory.pressureLabel)
-                        }
+                        Spacer(minLength: 0)
                     }
-                    .padding(8)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
-                    .transition(.opacity)
+                }
+
+                StatGrid(items: statItems(memory), columns: layout.statColumns)
+
+                if settings.showTopProcesses || layout == .expanded {
+                    ProcessList(processes: store.processes, sort: .memory,
+                                limit: layout == .expanded ? 10 : 3)
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
-        .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.12)) { isSectionHovered = hovering }
-            if !hovering { hoveredSegment = nil }
-        }
     }
 
-    private func detail(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label)
-                .font(.system(size: 9))
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(size: 11, weight: .medium))
-                .monospacedDigit()
+    private func segments(_ memory: MemorySnapshot) -> [SegmentedBar.Segment] {
+        let total = Double(max(memory.total, 1))
+        func label(_ name: String, _ bytes: UInt64) -> String {
+            "\(name) \(ByteFormat.gigabytes(bytes)) · \(NumberFormat.percent(Double(bytes) / total))"
         }
-    }
-}
-
-enum MemorySegment: Hashable {
-    case app, wired, compressed, available
-
-    var label: String {
-        switch self {
-        case .app: return "App memory"
-        case .wired: return "Wired"
-        case .compressed: return "Compressed"
-        case .available: return "Available"
-        }
+        return [
+            .init(id: "app", label: label("App memory", memory.appMemory),
+                  fraction: Double(memory.appMemory) / total, color: Metric.memory.tint),
+            .init(id: "wired", label: label("Wired", memory.wired),
+                  fraction: Double(memory.wired) / total, color: .yellow),
+            .init(id: "compressed", label: label("Compressed", memory.compressed),
+                  fraction: Double(memory.compressed) / total, color: .purple),
+        ]
     }
 
-    var color: Color {
-        switch self {
-        case .app: return .green
-        case .wired: return .yellow
-        case .compressed: return .purple
-        case .available: return Color.primary.opacity(0.25)
+    private func statItems(_ memory: MemorySnapshot) -> [StatItem] {
+        var items = [
+            StatItem(label: "App", value: ByteFormat.gigabytes(memory.appMemory)),
+            StatItem(label: "Wired", value: ByteFormat.gigabytes(memory.wired)),
+            StatItem(label: "Compressed", value: ByteFormat.gigabytes(memory.compressed)),
+            StatItem(label: "Cached files", value: ByteFormat.gigabytes(memory.cachedFiles),
+                     help: "File cache the system can reclaim instantly"),
+            StatItem(label: "Swap used", value: ByteFormat.gigabytes(memory.swapUsed),
+                     color: memory.swapUsed > 0 ? .orange : nil),
+            StatItem(label: "Pressure", value: memoryPressureLabel(memory.pressureLevel),
+                     color: memoryPressureColor(memory.pressureLevel)),
+        ]
+        if layout == .expanded {
+            items.append(StatItem(label: "Available", value: ByteFormat.gigabytes(memory.available)))
+            items.append(StatItem(label: "Free", value: ByteFormat.gigabytes(memory.free)))
         }
-    }
-
-    func bytes(in memory: MemorySnapshot) -> UInt64 {
-        switch self {
-        case .app: return memory.appMemory
-        case .wired: return memory.wired
-        case .compressed: return memory.compressed
-        case .available: return memory.available
-        }
-    }
-}
-
-/// Stacked bar showing app / wired / compressed memory as fractions of total.
-/// Each segment is hoverable.
-struct MemoryCompositionBar: View {
-    let memory: MemorySnapshot
-    @Binding var hoveredSegment: MemorySegment?
-
-    var body: some View {
-        GeometryReader { geo in
-            let total = Double(memory.total)
-            HStack(spacing: 0) {
-                segment(.app, width: geo.size.width * Double(memory.appMemory) / total)
-                segment(.wired, width: geo.size.width * Double(memory.wired) / total)
-                segment(.compressed, width: geo.size.width * Double(memory.compressed) / total)
-                segment(.available, width: nil)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 3))
-    }
-
-    @ViewBuilder
-    private func segment(_ kind: MemorySegment, width: CGFloat?) -> some View {
-        let isDimmed = hoveredSegment != nil && hoveredSegment != kind
-        Rectangle()
-            .fill(kind == .available ? Color.primary.opacity(0.08) : kind.color)
-            .opacity(isDimmed ? 0.35 : 1)
-            .frame(width: width)
-            .contentShape(Rectangle())
-            .help("\(kind.label): \(ByteFormat.gigabytes(kind.bytes(in: memory)))")
-            .onHover { hovering in
-                if hovering {
-                    hoveredSegment = kind
-                } else if hoveredSegment == kind {
-                    hoveredSegment = nil
-                }
-            }
+        return items
     }
 }
