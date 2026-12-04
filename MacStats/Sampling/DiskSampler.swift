@@ -14,24 +14,50 @@ struct DiskSnapshot {
 
 /// Free space from the root volume; read/write throughput summed over all
 /// IOBlockStorageDriver instances (tick deltas).
+///
+/// The "available for important usage" figure (the one Finder shows) takes
+/// 35–180 ms to compute because the system tallies purgeable space, so it is
+/// refreshed off the main thread every few seconds and cached; only the
+/// cheap throughput counters are read on every sample. Call `sample()` from
+/// the main thread.
 final class DiskSampler {
+    private struct Capacity: Sendable {
+        var name: String
+        var total: UInt64
+        var free: UInt64
+    }
+
+    private static let capacityInterval: TimeInterval = 10
+
     private var previousRead: UInt64?
     private var previousWrite: UInt64?
     private var previousDate: Date?
+    private var capacity: Capacity?
+    private var capacityDate: Date?
+    private var isRefreshingCapacity = false
 
     func sample() -> DiskSnapshot? {
-        let rootURL = URL(fileURLWithPath: "/")
-        let values = try? rootURL.resourceValues(forKeys: [
-            .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey,
-            .volumeNameKey,
-        ])
-        let total = UInt64(values?.volumeTotalCapacity ?? 0)
-        let free = UInt64(values?.volumeAvailableCapacityForImportantUsage ?? 0)
-        let name = values?.volumeName ?? "Macintosh HD"
+        let now = Date()
+        if capacity == nil {
+            // First sample (at launch): read synchronously so there is a
+            // value to show straight away.
+            capacity = Self.readCapacity()
+            capacityDate = now
+        } else if !isRefreshingCapacity,
+                  capacityDate.map({ now.timeIntervalSince($0) >= Self.capacityInterval }) ?? true {
+            isRefreshingCapacity = true
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let fresh = Self.readCapacity()
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.capacity = fresh
+                    self.capacityDate = Date()
+                    self.isRefreshingCapacity = false
+                }
+            }
+        }
 
         let (read, write) = Self.blockStorageTotals()
-        let now = Date()
         var readRate = 0.0
         var writeRate = 0.0
         if let previousRead, let previousWrite, let previousDate {
@@ -45,11 +71,22 @@ final class DiskSampler {
         previousWrite = write
         previousDate = now
 
-        return DiskSnapshot(volumeName: name,
-                            totalBytes: total,
-                            freeBytes: free,
+        return DiskSnapshot(volumeName: capacity?.name ?? "Macintosh HD",
+                            totalBytes: capacity?.total ?? 0,
+                            freeBytes: capacity?.free ?? 0,
                             readBytesPerSec: readRate,
                             writeBytesPerSec: writeRate)
+    }
+
+    private static func readCapacity() -> Capacity {
+        let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [
+            .volumeTotalCapacityKey,
+            .volumeAvailableCapacityForImportantUsageKey,
+            .volumeNameKey,
+        ])
+        return Capacity(name: values?.volumeName ?? "Macintosh HD",
+                        total: UInt64(values?.volumeTotalCapacity ?? 0),
+                        free: UInt64(values?.volumeAvailableCapacityForImportantUsage ?? 0))
     }
 
     private static func blockStorageTotals() -> (read: UInt64, write: UInt64) {

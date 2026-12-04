@@ -179,7 +179,7 @@ Code layout:
 | GPU temperature, fans | `AppleSMC` user client: `Tg*`, `F*Ac` / `F*Mn` / `F*Mx` |
 | GPU | `IOAccelerator` → `PerformanceStatistics` → `Device Utilization %` |
 | Network | `getifaddrs` byte counters over the physical `en*` interfaces only (VPN tunnels would double-count); default route and interface names from SystemConfiguration |
-| Disk | `URLResourceValues` for capacity (the "available" figure Finder shows); `IOBlockStorageDriver` statistics for throughput |
+| Disk | `URLResourceValues` for capacity (the "available" figure Finder shows), refreshed every 10 s off the main thread because it is slow to compute; `IOBlockStorageDriver` statistics for throughput |
 | Battery | `IOPSCopyPowerSourcesInfo` + the `AppleSmartBattery` registry (health, cycles, voltage × amperage, temperature); adapter via `IOPSCopyExternalPowerAdapterDetails` |
 | Processes | `proc_listallpids` + `proc_pid_rusage` (CPU-time deltas, physical footprint) and `proc_pidinfo` (launch time, owner), sampled only while a process list is visible. Other users' processes aren't readable that way without root, so the Processes page adds them from `/bin/ps` (resident size, CPU-time deltas) while it is open |
 | Bluetooth | `IOBluetoothDevice` paired list; battery via the GATT Battery Service (0x180F), the HID registry and the system profiler cache |

@@ -48,6 +48,9 @@ final class StatsStore: ObservableObject {
     let batterySampler = BatterySampler()
     let bluetoothSampler = BluetoothSampler()
     let processSampler = ProcessSampler()
+    /// Reading every die sensor is ~50 ms of IPC, so it runs off the main
+    /// thread; each tick shows the reading the previous tick started.
+    private lazy var sensorsReader = OffMainSampler { [sensorsSampler] in sensorsSampler.sample() }
     private var timer: Timer?
     private var lastWidgetWrite: Date?
     private var lastWidgetReload: Date?
@@ -130,7 +133,7 @@ final class StatsStore: ObservableObject {
             }
             latestDisk = snapshot
         }
-        if let snapshot = sensorsSampler.sample() {
+        if let snapshot = sensorsReader.next() {
             latestSensors = snapshot
             if let temp = snapshot.cpuTemperature { append(&cpuTempHistory, temp, now) }
             if let temp = snapshot.gpuTemperature { append(&gpuTempHistory, temp, now) }
@@ -255,5 +258,46 @@ final class StatsStore: ObservableObject {
         }
         s.uptime = uptime.awake
         return s
+    }
+}
+
+/// Runs a slow sampler on a background queue so a tick never blocks the UI
+/// on it. `next()` hands back the newest finished sample (once) and starts
+/// the following one, so values trail by one refresh interval. The very
+/// first call samples synchronously so there is something to show at launch.
+/// The sampler is only ever entered by one thread at a time.
+@MainActor
+final class OffMainSampler<Value> {
+    private let work: () -> Value?
+    private let queue = DispatchQueue(label: "com.fabrizio.MacStats.sampler", qos: .userInitiated)
+    private var finished: Value?
+    private var isRunning = false
+    private var isPrimed = false
+
+    init(_ work: @escaping () -> Value?) {
+        self.work = work
+    }
+
+    func next() -> Value? {
+        guard isPrimed else {
+            isPrimed = true
+            return work()
+        }
+        let result = finished
+        finished = nil
+        if !isRunning {
+            isRunning = true
+            let work = work
+            queue.async {
+                let value = work()
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        self.finished = value
+                        self.isRunning = false
+                    }
+                }
+            }
+        }
+        return result
     }
 }
