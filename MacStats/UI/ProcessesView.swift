@@ -378,7 +378,7 @@ struct ProcessTable: NSViewRepresentable {
                 button.identifier = NSUserInterfaceItemIdentifier(kind.rawValue)
                 return button
             }
-            let cell = NSTableCellView()
+            let cell = ProcessCellView()
             cell.identifier = NSUserInterfaceItemIdentifier(kind.rawValue)
             let text = NSTextField(labelWithString: "")
             text.translatesAutoresizingMaskIntoConstraints = false
@@ -501,6 +501,15 @@ struct ProcessTable: NSViewRepresentable {
                 NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
             }
         }
+    }
+}
+
+/// Text cell that takes clicks itself instead of letting its label have
+/// them: an NSTextField doesn't pass a right-click on, so the table's context
+/// menu would not open when clicking on the text.
+private final class ProcessCellView: NSTableCellView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
     }
 }
 
