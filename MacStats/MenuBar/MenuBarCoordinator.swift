@@ -14,6 +14,7 @@ final class MenuBarCoordinator: NSObject, NSPopoverDelegate {
     private var currentMemoryTemplate = ""
     private var settingsSubscription: AnyCancellable?
     private var processSamplingActive = false
+    private var closeObserver: NSObjectProtocol?
 
     init(store: StatsStore) {
         self.store = store
@@ -31,6 +32,14 @@ final class MenuBarCoordinator: NSObject, NSPopoverDelegate {
         popover.contentViewController = hosting
 
         rebuildItems()
+
+        closeObserver = NotificationCenter.default.addObserver(
+            forName: .macStatsClosePopover, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.popover.isShown else { return }
+                    self.popover.performClose(nil)
+                }
+            }
 
         store.onUpdate = { [weak self] in self?.refreshTitles() }
         settingsSubscription = settings.objectWillChange.sink { [weak self] _ in

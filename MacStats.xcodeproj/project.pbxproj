@@ -11,6 +11,7 @@
 		095DD186839173ECAFA1C5B4 /* GPUSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E9356F5FE1E830E9A1C7DF3 /* GPUSectionView.swift */; };
 		0D45C9C3A654C9CF8BA9AF1A /* SMCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF63350BA44B7CC2163AF672 /* SMCClient.swift */; };
 		1913F991F8C89A924D93101E /* NetworkSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5360366EE652D5C80C1B8A91 /* NetworkSectionView.swift */; };
+		1A464F9585FCC8FF3F39A9D1 /* ProcessesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5096E014C50069650C4BE77B /* ProcessesView.swift */; };
 		1B373B2FE2DC06F9940D8DE5 /* MemorySampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3202FAB92ACED0DAEBEB9F6A /* MemorySampler.swift */; };
 		1BAE780C48A7D05A60DB9230 /* MacStatsWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5FBE82C68ED4827BAE824C5E /* MacStatsWidgets.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1C6B98B3D5370AFCE7C2FD0C /* MenuBarCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 258A39BCAAF403BCE5B4BA0E /* MenuBarCoordinator.swift */; };
@@ -95,6 +96,7 @@
 		45FB26EC3697AB7031A54D6D /* DebugSnapshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugSnapshots.swift; sourceTree = "<group>"; };
 		49D4806B5ADEEAA92CC92C2C /* UptimeSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UptimeSampler.swift; sourceTree = "<group>"; };
 		4A7DDD6B3FCA2A7319E8E028 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
+		5096E014C50069650C4BE77B /* ProcessesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessesView.swift; sourceTree = "<group>"; };
 		5360366EE652D5C80C1B8A91 /* NetworkSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkSectionView.swift; sourceTree = "<group>"; };
 		552C61666D7EA8783F90674E /* StatPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatPresentation.swift; sourceTree = "<group>"; };
 		5FBE82C68ED4827BAE824C5E /* MacStatsWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MacStatsWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -168,6 +170,7 @@
 				0EC6580D68E4E3C934C9FBD5 /* MemorySectionView.swift */,
 				5360366EE652D5C80C1B8A91 /* NetworkSectionView.swift */,
 				ED54108BCEFB84F2C325F582 /* PopoverView.swift */,
+				5096E014C50069650C4BE77B /* ProcessesView.swift */,
 				AF66B692821B134AD86B687A /* SensorsSectionView.swift */,
 				EC69BED6F5DAD634E6D0FD02 /* SettingsView.swift */,
 				490EFC5E77AFF0B92D43AF73 /* Dashboard */,
@@ -393,6 +396,7 @@
 				1913F991F8C89A924D93101E /* NetworkSectionView.swift in Sources */,
 				61D0A9EFED927626ABE66E70 /* PopoverView.swift in Sources */,
 				DED51EA35A3D0A4B97BF17DA /* ProcessSampler.swift in Sources */,
+				1A464F9585FCC8FF3F39A9D1 /* ProcessesView.swift in Sources */,
 				0D45C9C3A654C9CF8BA9AF1A /* SMCClient.swift in Sources */,
 				F918C0CE9B43DB6AE64A46C8 /* SensorsSampler.swift in Sources */,
 				98BE02C74EC4C2B5A0A228BC /* SensorsSectionView.swift in Sources */,

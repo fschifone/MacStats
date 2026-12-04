@@ -2,6 +2,7 @@ import SwiftUI
 
 enum DashboardPage: Hashable {
     case overview
+    case processes
     case section(PopoverSection)
 }
 
@@ -10,6 +11,14 @@ enum DashboardPage: Hashable {
 final class DashboardNavigation: ObservableObject {
     static let shared = DashboardNavigation()
     @Published var selection: DashboardPage? = .overview
+    @Published var processSortOrder = [KeyPathComparator(\ProcessUsage.cpuPercent, order: .reverse)]
+
+    func sortProcesses(by sort: ProcessList.Sort) {
+        switch sort {
+        case .cpu: processSortOrder = [KeyPathComparator(\ProcessUsage.cpuPercent, order: .reverse)]
+        case .memory: processSortOrder = [KeyPathComparator(\ProcessUsage.memory, order: .reverse)]
+        }
+    }
 }
 
 struct DashboardView: View {
@@ -43,6 +52,21 @@ struct DashboardView: View {
                 .tag(DashboardPage.overview)
                 .listRowBackground(snapshotHighlight(.overview))
 
+                Label {
+                    HStack {
+                        Text("Processes")
+                        Spacer()
+                        Text(store.processes.isEmpty ? "" : "\(store.processes.count)")
+                            .font(.system(size: 11))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    IconBadge(symbol: "list.bullet", tint: .indigo, size: 20)
+                }
+                .tag(DashboardPage.processes)
+                .listRowBackground(snapshotHighlight(.processes))
+
                 Section("Stats") {
                     ForEach(sections) { section in
                         Label {
@@ -65,19 +89,26 @@ struct DashboardView: View {
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
         } detail: {
-            ScrollView {
-                Group {
-                    switch selection ?? .overview {
-                    case .overview:
+            Group {
+                switch selection ?? .overview {
+                case .processes:
+                    // The table scrolls itself and fills the window.
+                    ProcessesPage(store: store)
+                case .overview:
+                    ScrollView {
                         OverviewPage(store: store, sections: sections) { selection = .section($0) }
-                    case .section(let section):
+                            .padding(20)
+                            .frame(maxWidth: .infinity)
+                    }
+                case .section(let section):
+                    ScrollView {
                         SectionView(section: section, store: store)
                             .environment(\.cardLayout, .expanded)
                             .frame(maxWidth: 860)
+                            .padding(20)
+                            .frame(maxWidth: .infinity)
                     }
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity)
             }
             .background(Color(nsColor: .windowBackgroundColor))
             .navigationTitle(title)
@@ -110,6 +141,7 @@ struct DashboardView: View {
     private var title: String {
         switch selection ?? .overview {
         case .overview: return "Overview"
+        case .processes: return "Processes"
         case .section(let section): return section.label
         }
     }

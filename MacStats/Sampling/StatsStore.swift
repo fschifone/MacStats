@@ -56,6 +56,10 @@ final class StatsStore: ObservableObject {
     /// costly) per-process scan only runs while someone is looking.
     private var processDemand = 0
 
+    /// Set while the full process list is on screen: also lists processes
+    /// owned by other users, which is costlier than the user's own.
+    var wantsAllProcesses = false
+
     /// Fired after each sampling tick so AppKit (status items) can refresh.
     var onUpdate: (() -> Void)?
 
@@ -149,7 +153,7 @@ final class StatsStore: ObservableObject {
         bluetoothDevices = bluetoothSampler.sample()
         uptime = UptimeSampler.sample()
         if processDemand > 0 {
-            processes = processSampler.sample()
+            processes = processSampler.sample(includeSystem: wantsAllProcesses)
         }
         onUpdate?()
         exportWidgetSnapshotIfNeeded(now: now)

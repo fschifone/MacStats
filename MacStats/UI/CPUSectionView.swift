@@ -142,7 +142,8 @@ extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
-/// Top processes by CPU or memory with their app icons.
+/// Top processes by CPU or memory with their app icons. Each row can quit
+/// its process (after confirmation); "Show All" opens the full list.
 struct ProcessList: View {
     enum Sort { case cpu, memory }
 
@@ -163,9 +164,21 @@ struct ProcessList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: layout == .expanded ? 6 : 4) {
-            Text(sort == .cpu ? "Top processes" : "Top memory")
+            HStack {
+                Text(sort == .cpu ? "Top processes" : "Top memory")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Show All") {
+                    NotificationCenter.default.post(name: .macStatsClosePopover, object: nil)
+                    DashboardNavigation.shared.sortProcesses(by: sort)
+                    DashboardWindowController.shared.show(page: .processes)
+                }
+                .buttonStyle(.plain)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.tint)
+                .help("List every process, with running time and Quit")
+            }
             if processes.isEmpty {
                 ForEach(0..<min(limit, 3), id: \.self) { _ in
                     RoundedRectangle(cornerRadius: 3).fill(Color.primary.opacity(0.05)).frame(height: 14)
@@ -173,26 +186,8 @@ struct ProcessList: View {
             } else {
                 let maxValue = top.map(value).max() ?? 1
                 ForEach(top) { process in
-                    HStack(spacing: 7) {
-                        ProcessIcon(path: process.bundlePath)
-                            .frame(width: layout == .expanded ? 18 : 14, height: layout == .expanded ? 18 : 14)
-                        Text(process.name)
-                            .font(.system(size: layout == .expanded ? 12 : 11))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 8)
-                        if layout == .expanded {
-                            CapsuleBar(value: maxValue > 0 ? value(process) / maxValue : 0,
-                                       tint: sort == .cpu ? Metric.cpu.tint : Metric.memory.tint, height: 4,
-                                       animated: false)
-                                .frame(width: 80)
-                        }
-                        Text(formatted(process))
-                            .font(.system(size: layout == .expanded ? 12 : 11, weight: .medium))
-                            .monospacedDigit()
-                            .frame(minWidth: 52, alignment: .trailing)
-                    }
-                    .help("\(process.name) — pid \(process.pid)")
+                    ProcessRow(process: process, sort: sort,
+                               fraction: maxValue > 0 ? value(process) / maxValue : 0)
                 }
             }
         }
@@ -203,13 +198,76 @@ struct ProcessList: View {
     private func value(_ process: ProcessUsage) -> Double {
         sort == .cpu ? process.cpuPercent : Double(process.memory)
     }
+}
 
-    private func formatted(_ process: ProcessUsage) -> String {
+private struct ProcessRow: View {
+    let process: ProcessUsage
+    let sort: ProcessList.Sort
+    let fraction: Double
+
+    @Environment(\.cardLayout) private var layout
+    @State private var hovered = false
+
+    private var canQuit: Bool { ProcessTerminator.canQuit(process) }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ProcessIcon(path: process.bundlePath)
+                .frame(width: layout == .expanded ? 18 : 14, height: layout == .expanded ? 18 : 14)
+            Text(process.name)
+                .font(.system(size: layout == .expanded ? 12 : 11))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 8)
+            if layout == .expanded {
+                if let running = process.runningTime() {
+                    Text(DurationFormat.runtime(running))
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 56, alignment: .trailing)
+                }
+                CapsuleBar(value: fraction,
+                           tint: sort == .cpu ? Metric.cpu.tint : Metric.memory.tint, height: 4,
+                           animated: false)
+                    .frame(width: 80)
+            }
+            Text(formatted)
+                .font(.system(size: layout == .expanded ? 12 : 11, weight: .medium))
+                .monospacedDigit()
+                .frame(minWidth: 52, alignment: .trailing)
+            Button {
+                ProcessTerminator.confirmQuit(process)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: layout == .expanded ? 12 : 11))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .opacity(hovered && canQuit ? 1 : 0)
+            .disabled(!canQuit)
+            .help("Quit \(process.name)…")
+            .accessibilityLabel("Quit \(process.name)")
+        }
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .help(tooltip)
+        .contextMenu {
+            Button("Quit “\(process.name)”…") { ProcessTerminator.confirmQuit(process) }
+                .disabled(!canQuit)
+        }
+    }
+
+    private var tooltip: String {
+        var text = "\(process.name) — pid \(process.pid)"
+        if let running = process.runningTime() { text += ", running for \(DurationFormat.runtime(running))" }
+        return text
+    }
+
+    private var formatted: String {
         switch sort {
         case .cpu: return String(format: "%.1f%%", process.cpuPercent)
-        case .memory:
-            let mb = Double(process.memory) / 1_048_576
-            return mb >= 1024 ? String(format: "%.2f GB", mb / 1024) : String(format: "%.0f MB", mb)
+        case .memory: return ByteFormat.memory(process.memory)
         }
     }
 }

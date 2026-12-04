@@ -52,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let url = URL(string: string), url.scheme == "macstats" else { return }
         Task { @MainActor in
             let name = url.pathComponents.dropFirst().first ?? ""
+            if name == "processes" {
+                DashboardWindowController.shared.show(page: .processes)
+                return
+            }
             let section: PopoverSection? = switch name {
             case "temperature": .temperatures
             case "fan": .fans

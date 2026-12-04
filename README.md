@@ -6,7 +6,7 @@
 
 <p align="center">
   A free, native macOS system monitor for the menu bar, with a dashboard and desktop widgets.<br>
-  CPU · memory · GPU · temperatures · fans · network · disk · battery · Bluetooth
+  CPU · memory · GPU · temperatures · fans · network · disk · battery · Bluetooth · processes
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   <img src="docs/screenshots/widgets.png" width="860" alt="MacStats desktop widgets">
 </p>
 
-Think iStat Menus or Usage Pro, but free and open source. Everything is read directly from the system: no helper tools, no background daemons, no network access.
+Think iStat Menus or Usage Pro, but free and open source. Everything is read directly from the system: no helper tools, no background daemons, no network access. (The Processes page runs the system's own `ps` while it is open, to list other users' processes.)
 
 ## Features
 
@@ -50,8 +50,8 @@ Click any item to open the popover. Right-click for a quick menu (Dashboard, Act
 
 Cards styled like Control Center and System Settings. Each card has a colored icon, a headline value, a live graph and a grid of details. Hover any graph to see the exact value and time at the cursor. Click a card's header to collapse it. Cards for hardware your Mac doesn't have (fans, battery…) hide themselves.
 
-- **CPU**: total and system history; user, system and load average; per-core bars grouped into efficiency and performance clusters; top processes
-- **Memory**: usage history tinted by memory pressure; app, wired and compressed composition bar; cached files; swap; top memory consumers
+- **CPU**: total and system history; user, system and load average; per-core bars grouped into efficiency and performance clusters; top processes, each with a hover ✕ to quit it
+- **Memory**: usage history tinted by memory pressure; app, wired and compressed composition bar; cached files; swap; top memory consumers, each with a hover ✕ to quit it
 - **Fans**: rpm per fan against its min/max range, rpm history
 - **Temperatures**: CPU and GPU die history on a scale fitted to the data, hottest CPU sensor, battery temperature
 - **Network**: download above the axis and upload below, auto-scaled; interface name (Wi-Fi, Ethernet); IP address; totals since launch
@@ -67,6 +67,15 @@ Cards styled like Control Center and System Settings. Each card has a colored ic
 </p>
 
 A full window with a sidebar. Open it with the window button in the popover, from the right-click menu, or by clicking a widget. The Overview page shows activity rings and every card. Each stat also gets its own page with large charts, time axes and a longer process list. While the window is open, MacStats appears in the Dock and in ⌘-Tab.
+
+#### Processes
+
+The **Processes** page lists every running process, like a small Activity Monitor. Open it from the sidebar, with **Show All** on the CPU or Memory card (in the popover too), or with `macstats://dashboard/processes`.
+
+- **Columns**: name, PID, user, CPU % (of one core), memory and how long the process has been running. Click a header to sort; hover the running time for the launch date.
+- **Find**: search by name, PID or user, and filter by All / Mine / System.
+- **Quit**: click the ✕ on a row, use the toolbar button, the right-click menu or ⌫ on the selected row. MacStats always asks first, showing the PID, running time and usage, with **Quit** (asks the process to exit), **Force Quit** (ends it immediately) and **Cancel**. Nothing is ever closed without that confirmation.
+- **Limits**: you can quit your own processes only. System processes (root, WindowServer…) are listed but can't be quit, because that needs administrator rights.
 
 <p align="center">
   <img src="docs/screenshots/dashboard-cpu.png" width="860" alt="Dashboard CPU page">
@@ -168,7 +177,7 @@ Code layout:
 | Network | `getifaddrs` byte counters over the physical `en*` interfaces only (VPN tunnels would double-count); default route and interface names from SystemConfiguration |
 | Disk | `URLResourceValues` for capacity (the "available" figure Finder shows); `IOBlockStorageDriver` statistics for throughput |
 | Battery | `IOPSCopyPowerSourcesInfo` + the `AppleSmartBattery` registry (health, cycles, voltage × amperage, temperature); adapter via `IOPSCopyExternalPowerAdapterDetails` |
-| Processes | `proc_listallpids` + `proc_pid_rusage` (CPU-time deltas, physical footprint), sampled only while a process list is visible |
+| Processes | `proc_listallpids` + `proc_pid_rusage` (CPU-time deltas, physical footprint) and `proc_pidinfo` (launch time, owner), sampled only while a process list is visible. Other users' processes aren't readable that way without root, so the Processes page adds them from `/bin/ps` (resident size, CPU-time deltas) while it is open |
 | Bluetooth | `IOBluetoothDevice` paired list; battery via the GATT Battery Service (0x180F), the HID registry and the system profiler cache |
 | Uptime | `kern.boottime` + `ProcessInfo.systemUptime` |
 

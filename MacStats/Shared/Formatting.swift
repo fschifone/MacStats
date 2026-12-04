@@ -8,6 +8,12 @@ enum ByteFormat {
         String(format: "%.1f GB", Double(bytes) / 1_073_741_824)
     }
 
+    /// Per-process memory: "512 MB", "1.25 GB".
+    static func memory(_ bytes: UInt64) -> String {
+        let mb = Double(bytes) / 1_048_576
+        return mb >= 1024 ? String(format: "%.2f GB", mb / 1024) : String(format: "%.0f MB", mb)
+    }
+
     /// Decimal storage size, the way Finder shows disks: "412 GB", "1.82 TB".
     static func diskSize(_ bytes: UInt64) -> String {
         let gb = Double(bytes) / 1_000_000_000
@@ -80,6 +86,14 @@ enum DurationFormat {
         if days > 0 { return "\(days)d \(hours % 24)h" }
         if hours > 0 { return "\(hours)h \(minutes % 60)m" }
         return "\(minutes)m"
+    }
+
+    /// Like `compact`, but resolves seconds for short spans: "42s", "5m 08s".
+    static func runtime(_ interval: TimeInterval) -> String {
+        let seconds = Int(max(0, interval))
+        if seconds < 60 { return "\(seconds)s" }
+        if seconds < 3600 { return String(format: "%dm %02ds", seconds / 60, seconds % 60) }
+        return compact(interval)
     }
 
     /// Minutes → "3:05 h" style used for battery estimates.

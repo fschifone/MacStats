@@ -46,6 +46,7 @@ final class DashboardWindowController: NSObject, NSWindowDelegate {
             isSampling = false
             store.endProcessSampling()
         }
+        store.wantsAllProcesses = false
         // Drop the view tree so a closed dashboard doesn't keep re-rendering
         // on every sample; it's rebuilt on the next show().
         let closing = window

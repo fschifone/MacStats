@@ -35,11 +35,12 @@ enum DebugSnapshots {
             await capture(PopoverView(store: store), width: 360, height: nil,
                           name: "popover-\(scheme)", appearance: appearance, background: .windowBackgroundColor)
 
-            for page in [DashboardPage.overview, .section(.cpu), .section(.memory), .section(.network), .section(.battery)] {
+            for page in [DashboardPage.overview, .processes, .section(.cpu), .section(.memory), .section(.network), .section(.battery)] {
                 DashboardNavigation.shared.selection = page
                 let label: String
                 switch page {
                 case .overview: label = "overview"
+                case .processes: label = "processes"
                 case .section(let s): label = s.rawValue
                 }
                 await capture(DashboardView(store: store), width: 1100, height: 760,
