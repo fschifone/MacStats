@@ -91,6 +91,66 @@ enum ProcessTerminator {
     }
 }
 
+enum ProcessColumn: String, CaseIterable {
+    case name, pid, user, cpu, memory, running, quit
+
+    var title: String {
+        switch self {
+        case .name: return "Process"
+        case .pid: return "PID"
+        case .user: return "User"
+        case .cpu: return "CPU"
+        case .memory: return "Memory"
+        case .running: return "Running"
+        case .quit: return ""
+        }
+    }
+
+    /// (min, ideal, max) widths.
+    var widths: (CGFloat, CGFloat, CGFloat) {
+        switch self {
+        case .name: return (160, 300, 2000)
+        case .pid: return (48, 60, 80)
+        case .user: return (60, 100, 160)
+        case .cpu: return (56, 70, 90)
+        case .memory: return (68, 84, 100)
+        case .running: return (68, 84, 100)
+        case .quit: return (24, 24, 24)
+        }
+    }
+
+    var isNumeric: Bool { self == .pid || self == .cpu || self == .memory || self == .running }
+
+    /// Direction of the first click on the header: biggest consumers and
+    /// longest-running processes first.
+    var startsAscending: Bool { self != .cpu && self != .memory }
+}
+
+struct ProcessSortOrder: Equatable {
+    var column = ProcessColumn.cpu
+    var ascending = false
+
+    func sorted(_ processes: [ProcessUsage]) -> [ProcessUsage] {
+        func compare<T: Comparable>(_ a: T, _ b: T) -> ComparisonResult {
+            a < b ? .orderedAscending : (a > b ? .orderedDescending : .orderedSame)
+        }
+        let wanted: ComparisonResult = ascending ? .orderedAscending : .orderedDescending
+        return processes.sorted { a, b in
+            let result: ComparisonResult
+            switch column {
+            case .name, .quit: result = a.name.localizedStandardCompare(b.name)
+            case .pid: result = compare(a.pid, b.pid)
+            case .user: result = a.user.localizedStandardCompare(b.user)
+            case .cpu: result = compare(a.cpuPercent, b.cpuPercent)
+            case .memory: result = compare(a.memory, b.memory)
+            case .running: result = compare(a.startSortKey, b.startSortKey)
+            }
+            // Ties keep a stable order so rows don't shuffle between samples.
+            return result == .orderedSame ? a.pid < b.pid : result == wanted
+        }
+    }
+}
+
 /// Dashboard page: every running process, sortable and searchable, with
 /// usage, running time and a confirmed Quit.
 struct ProcessesPage: View {
@@ -119,7 +179,7 @@ struct ProcessesPage: View {
                     || $0.user.localizedCaseInsensitiveContains(query)
             }
         }
-        return rows.sorted(using: navigation.processSortOrder)
+        return navigation.processSort.sorted(rows)
     }
 
     private var selected: ProcessUsage? {
@@ -128,81 +188,9 @@ struct ProcessesPage: View {
 
     var body: some View {
         let rows = rows
-        let now = store.lastUpdate
         VStack(spacing: 0) {
-            Table(rows, selection: $selection, sortOrder: $navigation.processSortOrder) {
-                TableColumn("Process", value: \.name) { process in
-                    HStack(spacing: 7) {
-                        ProcessIcon(path: process.bundlePath)
-                            .frame(width: 18, height: 18)
-                        Text(process.name)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
-                }
-                .width(min: 160, ideal: 260)
-
-                TableColumn("PID", value: \.pid) { process in
-                    numeric(String(process.pid)).foregroundStyle(.secondary)
-                }
-                .width(min: 48, ideal: 58, max: 70)
-
-                TableColumn("User", value: \.user) { process in
-                    Text(process.user)
-                        .lineLimit(1)
-                        .foregroundStyle(.secondary)
-                }
-                .width(min: 60, ideal: 90, max: 140)
-
-                TableColumn("CPU", value: \.cpuPercent) { process in
-                    numeric(String(format: "%.1f%%", process.cpuPercent))
-                }
-                .width(min: 56, ideal: 66, max: 80)
-
-                TableColumn("Memory", value: \.memory) { process in
-                    numeric(ByteFormat.memory(process.memory))
-                }
-                .width(min: 68, ideal: 80, max: 96)
-
-                TableColumn("Running", value: \.startSortKey) { process in
-                    numeric(process.runningTime(at: now).map(DurationFormat.runtime) ?? "–")
-                        .help(process.startTime.map {
-                            "Started \($0.formatted(date: .abbreviated, time: .standard))"
-                        } ?? "")
-                }
-                .width(min: 68, ideal: 80, max: 96)
-
-                TableColumn("") { process in
-                    if ProcessTerminator.canQuit(process) {
-                        Button {
-                            selection = process.pid
-                            ProcessTerminator.confirmQuit(process)
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Quit \(process.name)…")
-                        .accessibilityLabel("Quit \(process.name)")
-                    }
-                }
-                .width(22)
-            }
-            .contextMenu(forSelectionType: pid_t.self) { pids in
-                if let pid = pids.first, let process = store.processes.first(where: { $0.pid == pid }) {
-                    Button("Quit “\(process.name)”…") { ProcessTerminator.confirmQuit(process) }
-                        .disabled(!ProcessTerminator.canQuit(process))
-                    if let path = process.bundlePath {
-                        Divider()
-                        Button("Show in Finder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-                        }
-                    }
-                }
-            }
-            // Rows reorder every sample; animating that just looks jittery.
-            .transaction { $0.animation = nil }
-
+            ProcessTable(rows: rows, now: store.lastUpdate, selection: $selection,
+                         sort: $navigation.processSort)
             Divider()
             footer(shown: rows.count)
         }
@@ -218,9 +206,6 @@ struct ProcessesPage: View {
                 .help(quitHelp)
             }
         }
-        .onDeleteCommand {
-            if let selected, ProcessTerminator.canQuit(selected) { ProcessTerminator.confirmQuit(selected) }
-        }
         .onAppear { store.wantsAllProcesses = true }
         .onDisappear { store.wantsAllProcesses = false }
     }
@@ -230,13 +215,6 @@ struct ProcessesPage: View {
         return ProcessTerminator.canQuit(selected)
             ? "Quit \(selected.name)…"
             : "\(selected.name) belongs to \(selected.user); MacStats can only quit your own processes"
-    }
-
-    private func numeric(_ text: String) -> some View {
-        Text(text)
-            .monospacedDigit()
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     private func footer(shown: Int) -> some View {
@@ -262,5 +240,279 @@ struct ProcessesPage: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 7)
         .background(.bar)
+    }
+}
+
+/// The process table. AppKit's NSTableView rather than SwiftUI's `Table`:
+/// the list reorders on every sample, and with thousands of processes
+/// `Table` re-diffs and moves rows for hundreds of milliseconds each time,
+/// freezing the window. Here a sample only rewrites the visible cells.
+struct ProcessTable: NSViewRepresentable {
+    let rows: [ProcessUsage]
+    let now: Date
+    @Binding var selection: pid_t?
+    @Binding var sort: ProcessSortOrder
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let table = KeyTableView()
+        table.style = .inset
+        table.rowHeight = 24
+        table.usesAlternatingRowBackgroundColors = true
+        table.allowsMultipleSelection = false
+        table.allowsColumnReordering = false
+        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        for kind in ProcessColumn.allCases {
+            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(kind.rawValue))
+            column.title = kind.title
+            (column.minWidth, column.width, column.maxWidth) = kind.widths
+            column.headerCell.alignment = kind.isNumeric ? .right : .left
+            if kind != .quit {
+                column.sortDescriptorPrototype = NSSortDescriptor(key: kind.rawValue, ascending: kind.startsAscending)
+            } else {
+                column.resizingMask = []
+            }
+            table.addTableColumn(column)
+        }
+        table.dataSource = context.coordinator
+        table.delegate = context.coordinator
+        table.onDelete = { [weak coordinator = context.coordinator] in coordinator?.quitSelected() }
+        let menu = NSMenu()
+        menu.delegate = context.coordinator
+        table.menu = menu
+        context.coordinator.table = table
+
+        let scroll = NSScrollView()
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        // Keep the columns fitted to the visible width as the window or
+        // sidebar resizes, so the Quit column never slides out of view.
+        scroll.contentView.postsFrameChangedNotifications = true
+        context.coordinator.frameObserver = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: .main) { [weak table] _ in
+                MainActor.assumeIsolated { table?.sizeToFit() }
+            }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.refresh()
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+        var parent: ProcessTable
+        weak var table: NSTableView?
+        var frameObserver: NSObjectProtocol?
+        private var rows: [ProcessUsage] = []
+        /// Set while this class changes selection or sort itself, so the
+        /// delegate callbacks don't echo it back as a user action.
+        private var isSyncing = false
+
+        init(_ parent: ProcessTable) { self.parent = parent }
+
+        deinit {
+            if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
+        }
+
+        func refresh() {
+            guard let table else { return }
+            isSyncing = true
+            defer { isSyncing = false }
+
+            let descriptor = NSSortDescriptor(key: parent.sort.column.rawValue, ascending: parent.sort.ascending)
+            if table.sortDescriptors.first?.key != descriptor.key
+                || table.sortDescriptors.first?.ascending != descriptor.ascending {
+                table.sortDescriptors = [descriptor]
+            }
+
+            let countChanged = rows.count != parent.rows.count
+            rows = parent.rows
+            if countChanged { table.noteNumberOfRowsChanged() }
+            if let clip = table.enclosingScrollView?.contentView, abs(table.frame.width - clip.bounds.width) > 0.5 {
+                table.sizeToFit()
+            }
+
+            // Rewrite every existing cell in place, including the rows AppKit
+            // keeps prepared just outside the visible area: what a row shows
+            // must always be the process a click on it acts on. No rows are
+            // torn down, so scrolling and clicks in progress are undisturbed.
+            let columns = table.tableColumns
+            table.enumerateAvailableRowViews { rowView, row in
+                for (index, column) in columns.enumerated() {
+                    if let view = rowView.view(atColumn: index) as? NSView {
+                        self.configure(view, column: column, row: row)
+                    }
+                }
+            }
+
+            let index = parent.selection.flatMap { pid in rows.firstIndex { $0.pid == pid } }
+            if let index {
+                if table.selectedRow != index { table.selectRowIndexes([index], byExtendingSelection: false) }
+            } else if table.selectedRow >= 0 {
+                table.deselectAll(nil)
+            }
+        }
+
+        func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+            guard let tableColumn, let kind = ProcessColumn(rawValue: tableColumn.identifier.rawValue) else { return nil }
+            let view = tableView.makeView(withIdentifier: tableColumn.identifier, owner: nil) ?? makeCell(kind)
+            configure(view, column: tableColumn, row: row)
+            return view
+        }
+
+        private func makeCell(_ kind: ProcessColumn) -> NSView {
+            if kind == .quit {
+                let button = NSButton(image: NSImage(systemSymbolName: "xmark.circle.fill",
+                                                     accessibilityDescription: "Quit process") ?? NSImage(),
+                                      target: self, action: #selector(quitClicked(_:)))
+                button.isBordered = false
+                button.contentTintColor = .secondaryLabelColor
+                button.identifier = NSUserInterfaceItemIdentifier(kind.rawValue)
+                return button
+            }
+            let cell = NSTableCellView()
+            cell.identifier = NSUserInterfaceItemIdentifier(kind.rawValue)
+            let text = NSTextField(labelWithString: "")
+            text.translatesAutoresizingMaskIntoConstraints = false
+            text.lineBreakMode = kind == .name ? .byTruncatingMiddle : .byTruncatingTail
+            text.alignment = kind.isNumeric ? .right : .left
+            text.font = kind.isNumeric
+                ? .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+                : .systemFont(ofSize: NSFont.systemFontSize)
+            if kind == .pid || kind == .user { text.textColor = .secondaryLabelColor }
+            text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            cell.addSubview(text)
+            cell.textField = text
+            var leading = cell.leadingAnchor
+            var gap: CGFloat = 2
+            if kind == .name {
+                let image = NSImageView()
+                image.translatesAutoresizingMaskIntoConstraints = false
+                image.imageScaling = .scaleProportionallyUpOrDown
+                cell.addSubview(image)
+                cell.imageView = image
+                NSLayoutConstraint.activate([
+                    image.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+                    image.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                    image.widthAnchor.constraint(equalToConstant: 18),
+                    image.heightAnchor.constraint(equalToConstant: 18),
+                ])
+                leading = image.trailingAnchor
+                gap = 7
+            }
+            NSLayoutConstraint.activate([
+                text.leadingAnchor.constraint(equalTo: leading, constant: gap),
+                text.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -2),
+                text.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            ])
+            return cell
+        }
+
+        private func configure(_ view: NSView, column: NSTableColumn, row: Int) {
+            guard let process = rows[safe: row],
+                  let kind = ProcessColumn(rawValue: column.identifier.rawValue) else { return }
+            if kind == .quit {
+                let canQuit = ProcessTerminator.canQuit(process)
+                // The button carries the pid it is shown next to.
+                (view as? NSButton)?.tag = Int(process.pid)
+                view.isHidden = !canQuit
+                view.toolTip = canQuit ? "Quit \(process.name)…" : nil
+                return
+            }
+            guard let cell = view as? NSTableCellView else { return }
+            let text: String
+            var toolTip: String?
+            switch kind {
+            case .name:
+                text = process.name
+                toolTip = process.name
+                let icon = ProcessIcon.image(for: process.bundlePath)
+                if cell.imageView?.image !== icon { cell.imageView?.image = icon }
+            case .pid: text = String(process.pid)
+            case .user: text = process.user
+            case .cpu: text = String(format: "%.1f%%", process.cpuPercent)
+            case .memory: text = ByteFormat.memory(process.memory)
+            case .running:
+                text = process.runningTime(at: parent.now).map(DurationFormat.runtime) ?? "–"
+                toolTip = process.startTime.map { "Started \($0.formatted(date: .abbreviated, time: .standard))" }
+            case .quit: text = ""
+            }
+            if cell.textField?.stringValue != text { cell.textField?.stringValue = text }
+            if cell.toolTip != toolTip { cell.toolTip = toolTip }
+        }
+
+        func tableViewSelectionDidChange(_ notification: Notification) {
+            guard !isSyncing, let table else { return }
+            let pid = rows[safe: table.selectedRow]?.pid
+            if parent.selection != pid { parent.selection = pid }
+        }
+
+        func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
+            guard !isSyncing, let descriptor = tableView.sortDescriptors.first,
+                  let column = descriptor.key.flatMap(ProcessColumn.init(rawValue:)) else { return }
+            parent.sort = ProcessSortOrder(column: column, ascending: descriptor.ascending)
+        }
+
+        @objc private func quitClicked(_ sender: NSButton) {
+            // Resolve by the pid the button displays, never by row position.
+            guard let process = rows.first(where: { Int($0.pid) == sender.tag }) else { return }
+            parent.selection = process.pid
+            ProcessTerminator.confirmQuit(process)
+        }
+
+        func quitSelected() {
+            guard let table, let process = rows[safe: table.selectedRow],
+                  ProcessTerminator.canQuit(process) else { return }
+            ProcessTerminator.confirmQuit(process)
+        }
+
+        // MARK: Context menu
+
+        private var menuProcess: ProcessUsage?
+
+        func menuNeedsUpdate(_ menu: NSMenu) {
+            menu.removeAllItems()
+            guard let table, let process = rows[safe: table.clickedRow] else { return }
+            menuProcess = process
+            let quit = menu.addItem(withTitle: "Quit “\(process.name)”…", action: #selector(menuQuit), keyEquivalent: "")
+            quit.target = self
+            quit.isEnabled = ProcessTerminator.canQuit(process)
+            if !quit.isEnabled { quit.action = nil }
+            if process.bundlePath != nil {
+                menu.addItem(.separator())
+                menu.addItem(withTitle: "Show in Finder", action: #selector(menuReveal), keyEquivalent: "").target = self
+            }
+        }
+
+        @objc private func menuQuit() {
+            if let menuProcess { ProcessTerminator.confirmQuit(menuProcess) }
+        }
+
+        @objc private func menuReveal() {
+            if let path = menuProcess?.bundlePath {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }
+        }
+    }
+}
+
+/// Table view that reports ⌫ / ⌦ so the selected process can be quit.
+private final class KeyTableView: NSTableView {
+    var onDelete: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        if let key = event.specialKey, key == .delete || key == .deleteForward {
+            onDelete?()
+        } else {
+            super.keyDown(with: event)
+        }
     }
 }

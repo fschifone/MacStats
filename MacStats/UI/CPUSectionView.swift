@@ -288,11 +288,13 @@ struct ProcessIcon: View {
             .aspectRatio(contentMode: .fit)
     }
 
-    private var icon: NSImage {
-        guard let path else { return Self.generic }
-        if let cached = Self.cache[path] { return cached }
+    private var icon: NSImage { Self.image(for: path) }
+
+    static func image(for path: String?) -> NSImage {
+        guard let path else { return generic }
+        if let cached = cache[path] { return cached }
         let image = NSWorkspace.shared.icon(forFile: path)
-        Self.cache[path] = image
+        cache[path] = image
         return image
     }
 }

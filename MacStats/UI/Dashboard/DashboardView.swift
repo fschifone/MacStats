@@ -11,13 +11,10 @@ enum DashboardPage: Hashable {
 final class DashboardNavigation: ObservableObject {
     static let shared = DashboardNavigation()
     @Published var selection: DashboardPage? = .overview
-    @Published var processSortOrder = [KeyPathComparator(\ProcessUsage.cpuPercent, order: .reverse)]
+    @Published var processSort = ProcessSortOrder()
 
     func sortProcesses(by sort: ProcessList.Sort) {
-        switch sort {
-        case .cpu: processSortOrder = [KeyPathComparator(\ProcessUsage.cpuPercent, order: .reverse)]
-        case .memory: processSortOrder = [KeyPathComparator(\ProcessUsage.memory, order: .reverse)]
-        }
+        processSort = ProcessSortOrder(column: sort == .cpu ? .cpu : .memory, ascending: false)
     }
 }
 

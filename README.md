@@ -70,6 +70,10 @@ A full window with a sidebar. Open it with the window button in the popover, fro
 
 #### Processes
 
+<p align="center">
+  <img src="docs/screenshots/dashboard-processes.png" width="860" alt="Dashboard Processes page">
+</p>
+
 The **Processes** page lists every running process, like a small Activity Monitor. Open it from the sidebar, with **Show All** on the CPU or Memory card (in the popover too), or with `macstats://dashboard/processes`.
 
 - **Columns**: name, PID, user, CPU % (of one core), memory and how long the process has been running. Click a header to sort; hover the running time for the launch date.
